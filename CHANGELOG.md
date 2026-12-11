@@ -15,6 +15,17 @@
 
 ### Korrekturen
 
+- Shelly: Keine Phantom-Ereignisse mehr aus einem eingefrorenen Cloud-Status.
+  Meldet die Shelly-Cloud ein Gerät offline, wertet SensIR dessen letzten
+  Status nicht mehr aus, und ein unveränderter Status (`_updated`) zählt nur
+  einmal. Anlass: Am 11.12. wurde das Shelly-Konto vom Cloud-Server
+  `shelly-129-eu` auf `shelly-334-eu` verschoben. Der alte Server lieferte
+  ab 10:31 UTC einen eingefrorenen Status mit `motion: true`, daraus wurde
+  bei jedem Poll ein Bewegungsereignis (~28 pro Stunde). Zwei Haushalte
+  zeigten so stundenlang „Alles in Ordnung“ ohne echte Daten. Bei
+  gleichzeitigen Offline-Meldungen aller Haushalte die Server-Adresse in der
+  Shelly-App prüfen (Benutzereinstellungen → Autorisierungs-Cloud-Key) und
+  `SHELLY_API_HOST` anpassen.
 - Die Weboberfläche bindet `style.css` mit einem Hash des Dateiinhalts ein
   (vorher fest `?v=2`). Browser mit alter CSS im Cache zeichneten die
   TV-Balken schwarz und in der Tagesansicht über den ganzen Tag.
