@@ -10,6 +10,12 @@
   geht sofort `<url>/fail` raus. Anlass: Am 17.11. lief der Docker-Dienst
   der Synology rund sechs Stunden nicht, ohne dass jemand benachrichtigt
   wurde.
+- Warnung bei Shelly-Serverwechsel: Gelten alle Shelly-Sensoren länger als
+  `OFFLINE_ALERT_MINUTES` als offline, führt die Geräteliste der Cloud sie
+  aber als online, geht einmal pro Ausfall eine Nachricht an den Admin-Chat
+  mit dem Hinweis, den Server in der Shelly-App zu prüfen und
+  `SHELLY_API_HOST` anzupassen. Die Shelly-Geräteliste zeigt den
+  Online-Status jetzt korrekt (Feld `cloud_online`).
 - Vorlage `homeassistant/sensir_monitor.yaml`: Home Assistant prüft
   `/healthz` und meldet Ausfall und Entwarnung per App-Push.
 

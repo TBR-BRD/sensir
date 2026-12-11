@@ -31,6 +31,15 @@ def session():
     s.close()
 
 
+@pytest.fixture(autouse=True)
+def shelly_devices(monkeypatch):
+    """Geräteliste der Shelly-Cloud: standardmäßig leer, nie echtes Netz."""
+    devices: list[dict] = []
+    monkeypatch.setattr(connectivity, "_fetch_shelly_devices", lambda: devices)
+    monkeypatch.setattr(connectivity, "_shelly_server_warned", False)
+    return devices
+
+
 @pytest.fixture()
 def sent(monkeypatch):
     messages: list[tuple[str, str]] = []
@@ -117,6 +126,66 @@ def test_all_sensors_offline_is_one_household_message(session, sent):
     connectivity.check_connectivity(session, now=T0 + dt.timedelta(minutes=31))
     assert len(sent) == 1
     assert "alle Sensoren offline" in sent[0][1]
+
+
+def test_frozen_shelly_server_warns_once_then_resets(session, sent, shelly_devices):
+    h1 = _household(session, "Familie A")
+    h2 = _household(session, "Familie B")
+    a = _sensor(session, h1, "Flur", "a")
+    b = _sensor(session, h2, "Flur", "b")
+    shelly_devices.extend([{"external_id": "a", "online": True}, {"external_id": "b", "online": True}])
+    _set(session, a, False, T0)
+    _set(session, b, False, T0)
+
+    connectivity.check_connectivity(session, now=T0 + dt.timedelta(minutes=29))
+    assert sent == []
+    connectivity.check_connectivity(session, now=T0 + dt.timedelta(minutes=31))
+    warnings = [t for _, t in sent if "Shelly-Server vermutlich gewechselt" in t]
+    assert len(warnings) == 1
+    assert "laut Geräteliste sind aber 2 online" in warnings[0]
+    assert "SHELLY_API_HOST" in warnings[0]
+    assert len(sent) == 3  # Warnung + je Haushalt die normale Offline-Meldung
+
+    connectivity.check_connectivity(session, now=T0 + dt.timedelta(minutes=60))
+    assert len(sent) == 3  # keine Wiederholung
+
+    # Zurück online -> Entwarnung; ein späterer neuer Ausfall warnt erneut.
+    _set(session, a, True, T0 + dt.timedelta(minutes=70))
+    _set(session, b, True, T0 + dt.timedelta(minutes=70))
+    connectivity.check_connectivity(session, now=T0 + dt.timedelta(minutes=75))
+    _set(session, a, False, T0 + dt.timedelta(minutes=80))
+    _set(session, b, False, T0 + dt.timedelta(minutes=80))
+    connectivity.check_connectivity(session, now=T0 + dt.timedelta(minutes=115))
+    assert len([t for _, t in sent if "Shelly-Server" in t]) == 2
+
+
+def test_really_offline_or_partial_outage_gives_no_server_warning(session, sent, shelly_devices):
+    h = _household(session)
+    a = _sensor(session, h, "Flur", "a")
+    b = _sensor(session, h, "Zwischenstecker", "b")
+    shelly_devices.extend([{"external_id": "a", "online": False}, {"external_id": "b", "online": False}])
+    _set(session, a, False, T0)
+    _set(session, b, False, T0)
+    connectivity.check_connectivity(session, now=T0 + dt.timedelta(minutes=31))
+    assert not any("Shelly-Server" in t for _, t in sent)  # Geräte wirklich offline
+
+    # Nur ein Sensor offline -> kein Serverproblem, Liste wird gar nicht gefragt.
+    shelly_devices[:] = [{"external_id": "a", "online": True}, {"external_id": "b", "online": True}]
+    _set(session, b, True, T0 + dt.timedelta(minutes=40))
+    connectivity.check_connectivity(session, now=T0 + dt.timedelta(minutes=45))
+    assert not any("Shelly-Server" in t for _, t in sent)
+
+
+def test_device_list_error_falls_back_to_normal_messages(session, sent, monkeypatch):
+    def boom():
+        raise RuntimeError("cloud down")
+
+    monkeypatch.setattr(connectivity, "_fetch_shelly_devices", boom)
+    h = _household(session)
+    a = _sensor(session, h, "Flur", "a")
+    _set(session, a, False, T0)
+    connectivity.check_connectivity(session, now=T0 + dt.timedelta(minutes=31))
+    assert len(sent) == 1 and "Sensor offline" in sent[0][1]
 
 
 def test_no_admin_chat_means_no_messages(session, sent, monkeypatch):

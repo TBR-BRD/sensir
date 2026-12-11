@@ -203,7 +203,8 @@ def list_cloud_devices() -> list[dict]:
             "external_id": d.get("external_id") or d.get("id"),
             "name": d.get("name") or d.get("label"),
             "type": d.get("type") or d.get("cloud_type"),
-            "online": d.get("online"),
+            # Die Geräteliste nennt das Feld "cloud_online", nicht "online".
+            "online": d.get("online", d.get("cloud_online")),
         }
         for d in items
     ]
