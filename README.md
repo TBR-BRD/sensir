@@ -292,6 +292,9 @@ format als normale Sensoren — ausführliche Schritt-für-Schritt-Anleitung:
    Neustart.
 3. `curl localhost:8000/api/sources/shelly/devices`, dann Sensor mit
    `"kind":"shelly","external_id":"<device-id>"` anlegen.
+4. Empfohlen: In der Weboberfläche oben rechts **Shelly-Cloud** öffnen und mit
+   E-Mail und Passwort des Shelly-Kontos anmelden. Dann folgt SensIR einem
+   Serverwechsel selbst und empfängt Bewegungen in Echtzeit (siehe unten).
 
 Der Server-Host ist nicht fest: Shelly verschiebt Konten gelegentlich auf
 einen anderen Server, ohne Hinweis (siehe
@@ -431,7 +434,16 @@ dann zusätzlich zu den Offline-Meldungen eine Warnung an den Admin-Chat:
 die Geräteliste der Cloud die Geräte weiter als online führt; bei einem
 echten Ausfall bleibt es bei den normalen Offline-Meldungen.
 
-**So behebt man es:**
+**Mit Shelly-Anmeldung** (Weboberfläche → **Shelly-Cloud**) passiert das
+nicht: Jedes Anmelde-Token nennt den aktuellen Server (`user_api_url`).
+SensIR erneuert das Token etwa alle 12 Stunden, fragt immer den Server aus
+dem Token ab und meldet einen Wechsel im Admin-Chat („ℹ️ SensIR:
+Shelly-Server gewechselt …“). Spätestens nach 12 Stunden ist SensIR also auf
+dem neuen Server. Gespeichert wird nur das Token, nie das Passwort. Läuft die
+Anmeldung ab oder lehnt Shelly sie ab, kommt eine Nachricht mit der Bitte, sich
+neu anzumelden; bis dahin fragt SensIR den zuletzt bekannten Server ab.
+
+**Ohne Shelly-Anmeldung behebt man es so:**
 
 1. Shelly-App → **Einstellungen → Benutzereinstellungen →
    Autorisierungs-Cloud-Key**: Dort steht der aktuelle Server.
@@ -458,13 +470,14 @@ und betroffene Haushalte zeigten fälschlich „Alles in Ordnung“.
   unkritisch, siehe Docstring in `app/ml/window_model.py`.
 - **Contact-Onboarding**: `telegram_chat_id` wird aktuell manuell ermittelt
   und eingetragen, kein Self-Service-Flow.
-- **Shelly nur per Abfrage, kein Echtzeit-Stream**: SensIR fragt die
-  Shelly-Cloud alle 2 Minuten ab. Der Echtzeit-WebSocket
-  (`SHELLY_WS_ENABLED`) verbindet nicht, weil Shelly dafür ein OAuth-Token
-  statt des Autorisierungs-Cloud-Keys verlangt. Mit OAuth würde SensIR auch
-  einem Serverwechsel selbst folgen (Shelly nennt bei jeder Anmeldung den
-  aktuellen Server als `user_api_url`); Shelly führt OAuth aber noch als
-  „in Arbeit“.
+- **Shelly-Anmeldung (OAuth) beruht auf einer unfertigen Schnittstelle**:
+  Shelly führt OAuth noch als „in Arbeit“; Login über
+  `api.shelly.cloud/oauth/login` und das Erneuern per Refresh-Token sind nicht
+  offiziell dokumentiert, sondern aus Shellys Referenz-Implementierung
+  (`ushelly`) und dem Projekt `shelly-cloud-diy-ha` übernommen. Ändert Shelly
+  das, kommt die Nachricht „Shelly-Anmeldung abgelaufen“; die Abfrage mit dem
+  `SHELLY_AUTH_KEY` läuft unabhängig davon weiter. Den Echtzeit-Stream gibt es
+  nur mit Anmeldung, sonst fragt SensIR alle 2 Minuten ab.
 - Aus der Projekt-Doku vorgemerkte Erweiterungen: Remote-Fernbedienung des
   Senioren-TVs, Temperatur-/Feuchtigkeitssensor (Schimmelwarnung),
   Alzheimer-Früherkennung durch Langzeit-Beobachtung.

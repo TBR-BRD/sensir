@@ -26,7 +26,7 @@ def start_all() -> None:
 
         _sources.append(TuyaSource())
 
-    if settings.shelly_enabled and settings.shelly_auth_key:
+    if settings.shelly_enabled:  # auth_key und/oder OAuth-Anmeldung (/shelly)
         from app.ingest.shelly import ShellySource
 
         _sources.append(ShellySource())

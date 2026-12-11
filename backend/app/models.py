@@ -189,3 +189,20 @@ class AlertLog(Base):
     sent_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=dt.datetime.utcnow)
 
     household: Mapped[Household] = relationship()
+
+
+class ShellyOAuth(Base):
+    """OAuth-Anmeldung an der Shelly-Cloud (genau eine Zeile, id=1).
+
+    Nur das Refresh-Token wird gespeichert, nie das Passwort; das kurzlebige
+    Access-Token liegt nur im Speicher (siehe app/shelly_oauth.py).
+    """
+
+    __tablename__ = "shelly_oauth"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(200), default="")
+    refresh_token: Mapped[str] = mapped_column(String(4000), default="")
+    user_api_url: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)

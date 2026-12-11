@@ -528,3 +528,43 @@ def onboarding_add_contact(
 def onboarding_test_contact(household_id: int, contact_id: int, db: Session = Depends(get_db)):
     _send_contact_test_message(db, household_id, contact_id)
     return RedirectResponse(f"/onboarding/{household_id}/contact", status_code=303)
+
+
+# -- Shelly-Cloud-Anmeldung (OAuth) ---------------------------------------
+@router.get("/shelly")
+def shelly_page(request: Request, saved: int = 0, error: str = ""):
+    from app.ingest.shelly import api_host
+    from app.shelly_oauth import auth
+
+    return templates.TemplateResponse(
+        "shelly.html",
+        {
+            "request": request,
+            "status": auth.status(),
+            "host": api_host().replace("https://", ""),
+            "saved": bool(saved),
+            "error": error,
+        },
+    )
+
+
+@router.post("/shelly/login")
+def shelly_login(email: str = Form(...), password: str = Form(...)):
+    from urllib.parse import quote
+
+    from app.shelly_oauth import ShellyAuthError, auth, exchange_code, login
+
+    try:
+        token = exchange_code(login(email, password))
+    except ShellyAuthError as exc:
+        return RedirectResponse(f"/shelly?error={quote(str(exc)[:200])}", status_code=303)
+    auth.store_login(email, token)
+    return RedirectResponse("/shelly?saved=1", status_code=303)
+
+
+@router.post("/shelly/logout")
+def shelly_logout():
+    from app.shelly_oauth import auth
+
+    auth.logout()
+    return RedirectResponse("/shelly", status_code=303)

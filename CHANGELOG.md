@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Shelly-Anmeldung (OAuth)
+
+- Neue Seite **Shelly-Cloud** in der Weboberfläche (`/shelly`): einmal mit
+  E-Mail und Passwort des Shelly-Kontos anmelden. SensIR speichert nur das
+  Refresh-Token (neue Tabelle `shelly_oauth`, Migration 0007), nie das
+  Passwort.
+- SensIR fragt den Server aus dem Anmelde-Token ab statt `SHELLY_API_HOST`,
+  erneuert das Token rechtzeitig vor Ablauf (~12 h) und meldet einen
+  Serverwechsel im Admin-Chat. Scheitert das Erneuern, kommt einmal die Bitte,
+  sich neu anzumelden; die Abfrage läuft mit dem zuletzt bekannten Server
+  weiter.
+- Echtzeit-WebSocket über `wss://<server>:6113/shelly/wss/hk_sock` (vorher
+  falsche Adresse, verband nie): `Shelly:StatusOnChange` wird zu Ereignissen,
+  `Shelly:Online` zur Erreichbarkeit. Ping alle 30 s, Neuverbinden mit
+  Backoff bis 60 s. Kommt eine Bewegung über WebSocket und Abfrage, zählt sie
+  innerhalb von 60 s nur einmal.
+- Die Shelly-Quelle startet auch ohne `SHELLY_AUTH_KEY`, wenn eine Anmeldung
+  vorliegt (dann Abfrage mit dem OAuth-Token).
+
 ### Ausfallüberwachung
 
 - Neuer optionaler Totmann-Ping (`HEALTHCHECK_PING_URL`, z. B.

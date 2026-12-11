@@ -38,7 +38,7 @@ def poll(monkeypatch):
     cloud = {"online": True, "updated": "2026-12-11 10:31:38"}
     recorded: list[str] = []
 
-    def fake_post(url, data, timeout):
+    def fake_post(url, data, timeout, headers=None):
         return _Response({
             "isok": True,
             "data": {
@@ -53,7 +53,14 @@ def poll(monkeypatch):
         shelly, "record_events",
         lambda kind, ext_id, events, raw: recorded.extend(e.kind for e in events),
     )
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(
+        shelly, "time",
+        SimpleNamespace(monotonic=lambda: clock["now"], sleep=lambda s: clock.__setitem__("now", clock["now"] + s)),
+    )
+    monkeypatch.setattr(shelly.settings, "shelly_auth_key", "key")
     source = shelly.ShellySource()
+    source.clock = clock
     sensor = SimpleNamespace(external_id=MOTION_ID, config={})
     monkeypatch.setattr(source, "_shelly_sensors", lambda: [sensor])
 
@@ -79,6 +86,7 @@ def test_unchanged_status_counts_once_new_report_counts_again(poll):
     source.poll_once()
     assert recorded == ["motion"]
 
+    source.clock["now"] += 120  # nächster Poll-Zyklus
     set_cloud(True, "2026-12-11 10:40:02")  # neue Meldung vom Gerät
     source.poll_once()
     assert recorded == ["motion", "motion"]

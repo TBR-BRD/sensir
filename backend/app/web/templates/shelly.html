@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Shelly-Cloud – SensIR{% endblock %}
+{% block refresh %}{% endblock %}
+{% block content %}
+<p><a href="/">&larr; Übersicht</a></p>
+<h1>Shelly-Cloud</h1>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if saved %}<p class="warning-banner">Angemeldet. SensIR nutzt ab sofort den Server aus der Anmeldung.</p>{% endif %}
+
+<h2>Server</h2>
+<p>SensIR fragt <strong>{{ host }}</strong> ab
+{% if status %}(laut Shelly-Anmeldung).{% else %}(fest aus <code>SHELLY_API_HOST</code>).{% endif %}</p>
+
+{% if status %}
+<h2>Anmeldung</h2>
+<p>Angemeldet als <strong>{{ status.email }}</strong>, zuletzt erneuert
+{{ status.updated_at.strftime("%d.%m.%Y %H:%M") if status.updated_at else "–" }} (UTC).</p>
+{% if status.last_error %}<p class="error">Letzter Fehler beim Erneuern: {{ status.last_error }}. Bitte neu anmelden.</p>{% endif %}
+<form method="post" action="/shelly/logout">
+  <button type="submit">Abmelden</button>
+</form>
+{% endif %}
+
+<h2>{% if status %}Neu anmelden{% else %}Anmelden{% endif %}</h2>
+<p class="muted">Mit Anmeldung folgt SensIR einem Wechsel des Shelly-Servers selbst und
+empfängt Bewegungen in Echtzeit. E-Mail und Passwort des Shelly-Kontos gehen direkt an
+Shelly; SensIR speichert das Passwort nicht, nur ein Anmelde-Token.</p>
+<form method="post" action="/shelly/login" autocomplete="off">
+  <label>E-Mail <input type="email" name="email" value="{{ status.email if status else '' }}" required></label>
+  <label>Passwort <input type="password" name="password" required></label>
+  <button type="submit">Bei Shelly anmelden</button>
+</form>
+{% endblock %}

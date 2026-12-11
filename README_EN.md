@@ -291,6 +291,10 @@ detailed step-by-step guide (German):
    Restart.
 3. `curl localhost:8000/api/sources/shelly/devices`, then create a sensor with
    `"kind":"shelly","external_id":"<device-id>"`.
+4. Recommended: open **Shelly-Cloud** at the top right of the web interface and
+   sign in with the email and password of the Shelly account. SensIR then
+   follows a server change by itself and receives motion in real time (see
+   below).
 
 The server host is not fixed: Shelly occasionally moves accounts to another
 server without notice (see [Shelly server changed](#shelly-server-changed)).
@@ -428,7 +432,16 @@ the offline messages, SensIR then sends a warning to the admin chat:
 the cloud's device list still shows the devices as online; for a real outage
 only the normal offline messages are sent.
 
-**How to fix it:**
+**With Shelly sign-in** (web interface → **Shelly-Cloud**) this doesn't
+happen: every sign-in token names the current server (`user_api_url`). SensIR
+renews the token about every 12 hours, always polls the server from the token
+and reports a change in the admin chat ("ℹ️ SensIR: Shelly-Server
+gewechselt …"). So SensIR is on the new server within 12 hours at the latest.
+Only the token is stored, never the password. If the sign-in expires or Shelly
+rejects it, a message asks you to sign in again; until then SensIR keeps
+polling the last known server.
+
+**Without Shelly sign-in, fix it like this:**
 
 1. Shelly app → **Settings → User settings → Authorization cloud key**: this
    shows the current server.
@@ -455,12 +468,14 @@ showed "all good".
   see the docstring in `app/ml/window_model.py`.
 - **Contact onboarding**: `telegram_chat_id` is currently determined and entered
   manually; no self-service flow.
-- **Shelly polling only, no real-time stream**: SensIR polls the Shelly cloud
-  every 2 minutes. The real-time WebSocket (`SHELLY_WS_ENABLED`) does not
-  connect, because Shelly requires an OAuth token instead of the authorization
-  cloud key. With OAuth, SensIR would also follow a server change by itself
-  (Shelly returns the current server as `user_api_url` at every login), but
-  Shelly still lists OAuth as work in progress.
+- **Shelly sign-in (OAuth) relies on an unfinished interface**: Shelly still
+  lists OAuth as work in progress; signing in via `api.shelly.cloud/oauth/login`
+  and renewing with a refresh token are not officially documented but taken
+  from Shelly's reference implementation (`ushelly`) and the
+  `shelly-cloud-diy-ha` project. If Shelly changes this, the "Shelly-Anmeldung
+  abgelaufen" message arrives; polling with `SHELLY_AUTH_KEY` keeps running
+  regardless. The real-time stream only works with sign-in; otherwise SensIR
+  polls every 2 minutes.
 - Extensions noted in the project documentation: remote control of the
   senior's TV, temperature/humidity sensor (mold warning),
   early detection of Alzheimer's through long-term observation.

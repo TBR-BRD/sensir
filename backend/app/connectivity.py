@@ -135,14 +135,17 @@ def check_shelly_server(
     if not confirmed:
         return False  # Geräte wirklich offline (z. B. Shelly-Cloud insgesamt gestört)
 
-    host = settings.shelly_api_host.replace("https://", "").rstrip("/")
+    from app.ingest.shelly import api_host  # Import hier: Zyklus vermeiden
+
+    host = api_host().replace("https://", "")
     message = "\n".join([
         "⚠️ SensIR: Shelly-Server vermutlich gewechselt",
         f"Alle {len(shelly)} Shelly-Sensoren gelten als offline, laut Geräteliste sind aber "
         f"{len(confirmed)} online. Die Status-Abfrage auf {host} liefert nur noch alte Daten.",
         "Bitte in der Shelly-App prüfen: Einstellungen → Benutzereinstellungen → "
         "Autorisierungs-Cloud-Key. Steht dort ein anderer Server, SHELLY_API_HOST in der "
-        ".env anpassen und das Backend neu starten.",
+        ".env anpassen und das Backend neu starten. Mit der Shelly-Anmeldung in der "
+        "SensIR-Weboberfläche (Shelly-Cloud) folgt SensIR einem Wechsel selbst.",
     ])
     household = session.get(Household, shelly[0].household_id)
     if _send(session, household, chat_id, message, "[Shelly-Server]"):
@@ -151,13 +154,53 @@ def check_shelly_server(
     return False
 
 
+_oauth_error_notified = False
+
+
+def notify_shelly_oauth(session: Session, chat_id: str) -> int:
+    """Serverwechsel (per OAuth erkannt) und abgelaufene Anmeldung melden."""
+    global _oauth_error_notified
+    from app.shelly_oauth import auth  # Import hier: Zyklus vermeiden
+
+    household = session.execute(select(Household).order_by(Household.id)).scalars().first()
+    if household is None:
+        return 0
+    sent = 0
+    change = auth.server_change
+    if change:
+        old, new = (h.replace("https://", "") for h in change)
+        message = (
+            f"ℹ️ SensIR: Shelly-Server gewechselt ({old} → {new}). "
+            "SensIR fragt ab jetzt automatisch den neuen Server ab, es ist nichts zu tun."
+        )
+        if _send(session, household, chat_id, message, "[Shelly-Server]"):
+            auth.server_change = None
+            sent += 1
+    if auth.auth_error and not _oauth_error_notified:
+        message = (
+            "⚠️ SensIR: Die Shelly-Anmeldung ist abgelaufen oder wurde abgelehnt "
+            f"({auth.auth_error[:150]}). SensIR fragt weiter den zuletzt bekannten "
+            "Server ab, folgt aber keinem Serverwechsel mehr und hat keinen "
+            "Echtzeit-Stream. Bitte in der SensIR-Weboberfläche unter „Shelly-Cloud“ "
+            "neu anmelden."
+        )
+        if _send(session, household, chat_id, message, "[Shelly-Anmeldung]"):
+            _oauth_error_notified = True
+            sent += 1
+    elif not auth.auth_error:
+        _oauth_error_notified = False
+    return sent
+
+
 def check_connectivity(session: Session, now: dt.datetime | None = None) -> dict[str, int]:
     """Offline-Meldungen und Entwarnungen an den Admin-Chat verschicken."""
     now = now or dt.datetime.now(dt.timezone.utc)
-    result = {"offline_sent": 0, "online_sent": 0, "failed": 0, "server_warning_sent": 0}
+    result = {"offline_sent": 0, "online_sent": 0, "failed": 0, "server_warning_sent": 0, "oauth_sent": 0}
     chat_id = settings.admin_telegram_chat_id.strip()
     if not chat_id or not settings.telegram_bot_token:
         return result
+
+    result["oauth_sent"] = notify_shelly_oauth(session, chat_id)
 
     threshold = dt.timedelta(minutes=settings.offline_alert_minutes)
     sensors = _monitored_sensors(session)

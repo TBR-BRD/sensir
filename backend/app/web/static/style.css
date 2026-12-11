@@ -25,6 +25,13 @@ header {
   padding: 1rem 1.5rem;
 }
 
+header .nav-link {
+  float: right;
+  color: #fff;
+  line-height: 1.9rem;
+  text-decoration: none;
+}
+
 header .brand {
   display: inline-flex;
   align-items: center;
