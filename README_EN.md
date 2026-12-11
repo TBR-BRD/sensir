@@ -130,7 +130,9 @@ Then `docker compose up -d --build`. The web interface runs on port 8000.
   **Heatmap** and **Alle Daten** (all data) buttons in the chat deliver them at any time.
 - **If a device goes offline**, for example because the plug was pulled,
   SensIR reports this to the admin chat after 30 minutes and gives the all-clear as soon as
-  it's back.
+  it's back. If **all households go offline at the same time**, the cause is
+  usually the Shelly cloud, not the families, see
+  [Shelly server changed](#shelly-server-changed).
 
 ## Architecture
 
@@ -290,6 +292,11 @@ detailed step-by-step guide (German):
 3. `curl localhost:8000/api/sources/shelly/devices`, then create a sensor with
    `"kind":"shelly","external_id":"<device-id>"`.
 
+The server host is not fixed: Shelly occasionally moves accounts to another
+server without notice (see [Shelly server changed](#shelly-server-changed)).
+Changing the Shelly account password also creates a new authorization cloud
+key, which then has to go into `SHELLY_AUTH_KEY`.
+
 Smoke/gas detectors (Tuya or Shelly) trigger an immediate Telegram alarm to all contacts,
 regardless of the time window.
 
@@ -404,6 +411,37 @@ additions help:
   the same server, this only detects failures of Docker or SensIR, not
   a failure of the whole server.
 
+### Shelly server changed
+
+Shelly occasionally moves accounts to another cloud server (on 2026-12-11,
+for example, from `shelly-129-eu` to `shelly-334-eu`). The Shelly app follows
+automatically and keeps showing everything correctly. SensIR, however, polls
+the server in `SHELLY_API_HOST`, and the old server keeps answering normally
+but only returns the frozen state from the moment of the move. There is no
+redirect and no hint at the new address; restarting SensIR doesn't help
+either.
+
+**What it looks like:** all Shelly sensors of all households go "offline" in
+the same minute, while they work normally in the Shelly app. In addition to
+the offline messages, SensIR then sends a warning to the admin chat:
+"⚠️ SensIR: Shelly-Server vermutlich gewechselt". The warning only comes if
+the cloud's device list still shows the devices as online; for a real outage
+only the normal offline messages are sent.
+
+**How to fix it:**
+
+1. Shelly app → **Settings → User settings → Authorization cloud key**: this
+   shows the current server.
+2. Set `SHELLY_API_HOST=https://<new-server>.shelly.cloud` in `.env`
+   (the key stays the same).
+3. `docker compose up -d --build backend`. Within about 5 minutes the admin
+   chat gets "✅ wieder online" for each household.
+
+Motion during the disruption cannot be recovered. SensIR ignores devices
+reported offline; before commit `a23d712`, the frozen state (`motion: true`)
+turned into a new motion event on every poll, and affected households wrongly
+showed "all good".
+
 ## Known gaps / next steps
 
 - **Sensor security**: currently MQTT username/password without TLS, and
@@ -417,6 +455,12 @@ additions help:
   see the docstring in `app/ml/window_model.py`.
 - **Contact onboarding**: `telegram_chat_id` is currently determined and entered
   manually; no self-service flow.
+- **Shelly polling only, no real-time stream**: SensIR polls the Shelly cloud
+  every 2 minutes. The real-time WebSocket (`SHELLY_WS_ENABLED`) does not
+  connect, because Shelly requires an OAuth token instead of the authorization
+  cloud key. With OAuth, SensIR would also follow a server change by itself
+  (Shelly returns the current server as `user_api_url` at every login), but
+  Shelly still lists OAuth as work in progress.
 - Extensions noted in the project documentation: remote control of the
   senior's TV, temperature/humidity sensor (mold warning),
   early detection of Alzheimer's through long-term observation.
