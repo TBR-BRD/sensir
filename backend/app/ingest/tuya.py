@@ -36,6 +36,8 @@ class TuyaSource(PollingSource):
         self._api = None
         self._pulsar = None
         self._plug_state: dict[str, bool] = {}
+        self._last_values: dict[tuple[str, str], object] = {}
+        self._state_lock = threading.Lock()  # Poll- und Pulsar-Thread teilen den Zustand
         self._poll_count = 0
 
     # -- Verbindung ---------------------------------------------------
@@ -103,12 +105,15 @@ class TuyaSource(PollingSource):
 
     def _ingest(self, sensor: Sensor, status_list: list[dict], raw: dict) -> None:
         threshold = float((sensor.config or {}).get("on_threshold_w", 10.0))
-        events = normalize_tuya(
-            status_list,
-            on_threshold_w=threshold,
-            plug_state=self._plug_state,
-            key=str(sensor.external_id),
-        )
+        with self._state_lock:
+            events = normalize_tuya(
+                status_list,
+                on_threshold_w=threshold,
+                plug_state=self._plug_state,
+                key=str(sensor.external_id),
+                last_values=self._last_values,
+                changes_only=True,  # Abfrage: nur geänderte Zustände zählen
+            )
         if events:
             record_events(SensorKind.tuya, str(sensor.external_id), events, raw)
 
@@ -153,9 +158,14 @@ class TuyaSource(PollingSource):
                     )
                 ).scalar_one_or_none()
                 threshold = float((sensor.config or {}).get("on_threshold_w", 10.0)) if sensor else 10.0
-            events = normalize_tuya(
-                status, on_threshold_w=threshold, plug_state=self._plug_state, key=str(dev_id)
-            )
+            with self._state_lock:
+                events = normalize_tuya(
+                    status,
+                    on_threshold_w=threshold,
+                    plug_state=self._plug_state,
+                    key=str(dev_id),
+                    last_values=self._last_values,  # Echtzeit zählt immer, setzt aber den Vergleichswert
+                )
             if events:
                 record_events(SensorKind.tuya, str(dev_id), events, payload)
         except Exception:  # noqa: BLE001

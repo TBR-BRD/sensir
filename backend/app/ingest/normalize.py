@@ -67,13 +67,42 @@ _TUYA_BUTTON = {"switch1_value", "switch_value", "click"}
 _TUYA_POWER = {"cur_power", "power"}
 _TUYA_LIGHT = {"switch_led", "switch", "switch_1", "led_switch"}
 _ALARM = {"alarm", "abnormal", "warn", "1", "true"}
+# Zustandswerte: Die Tuya-Abfrage liefert sie bei jedem Poll erneut (Tür
+# "offen", Licht/Steckdose "an", PIR "pir", letzter Tastendruck). Ohne
+# Vergleich mit dem vorigen Poll wurde daraus jedes Mal ein neues Ereignis -
+# dieselbe Falle wie der eingefrorene Shelly-Status am 2026-12-11. Rauch/Gas
+# bleiben bewusst ausgenommen: Ein anhaltender Alarm soll weiter melden.
+_TUYA_STATE_CODES = _TUYA_MOTION | _TUYA_DOOR | _TUYA_WINDOW | _TUYA_BUTTON | _TUYA_LIGHT
 
 
-def normalize_tuya(status_list: list[dict], *, on_threshold_w: float, plug_state: dict, key: str) -> list[CanonEvent]:
+def normalize_tuya(
+    status_list: list[dict],
+    *,
+    on_threshold_w: float,
+    plug_state: dict,
+    key: str,
+    last_values: dict | None = None,
+    changes_only: bool = False,
+) -> list[CanonEvent]:
+    """Tuya-Status -> Ereignisse.
+
+    `last_values` merkt sich pro Gerät und Code den letzten Zustandswert.
+    Mit `changes_only=True` (Abfrage) zählt ein Zustandswert nur, wenn er sich
+    seitdem geändert hat; der erste Wert nach dem Start ist nur die Basis.
+    Echtzeit-Meldungen (Pulsar) sind echte Änderungen: `changes_only=False`,
+    aber sie setzen den Vergleichswert, damit der nächste Poll sie nicht
+    noch einmal zählt.
+    """
     out: list[CanonEvent] = []
     for item in status_list or []:
         code = str(item.get("code", "")).lower()
         value = item.get("value")
+        if code in _TUYA_STATE_CODES and last_values is not None:
+            seen = (key, code) in last_values
+            previous = last_values.get((key, code))
+            last_values[(key, code)] = value
+            if changes_only and (not seen or previous == value):
+                continue
         if code in _TUYA_SMOKE and _truthy(value, _ALARM):
             out.append(CanonEvent("smoke", safety=True))
         elif code in _TUYA_GAS and _truthy(value, _ALARM):

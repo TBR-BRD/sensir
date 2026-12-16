@@ -77,3 +77,59 @@ def test_shelly_gen1_meters():
     st: dict = {}
     on = normalize_shelly({"meters": [{"power": 42.0}]}, on_threshold_w=10, plug_state=st, key="g1")
     assert on and on[0].kind == "appliance_on"
+
+
+# -- Tuya-Abfrage: Zustandswerte zählen nur bei Änderung --------------------
+def _poll(status, last, key="d"):
+    return [e.kind for e in normalize_tuya(
+        status, on_threshold_w=10, plug_state={}, key=key, last_values=last, changes_only=True
+    )]
+
+
+def test_tuya_poll_door_counts_only_changes():
+    last = {}
+    assert _poll([{"code": "doorcontact_state", "value": False}], last) == []  # Basis nach Start
+    assert _poll([{"code": "doorcontact_state", "value": False}], last) == []
+    assert _poll([{"code": "doorcontact_state", "value": True}], last) == ["door"]  # geöffnet
+    assert _poll([{"code": "doorcontact_state", "value": True}], last) == []  # steht offen
+    assert _poll([{"code": "doorcontact_state", "value": False}], last) == ["door"]  # geschlossen
+
+
+def test_tuya_poll_light_and_plug_switch_count_only_when_switched_on():
+    last = {}
+    assert _poll([{"code": "switch_1", "value": True}], last) == []  # Basis: Steckdose schon an
+    assert _poll([{"code": "switch_1", "value": True}], last) == []  # bleibt an: kein Ereignis
+    assert _poll([{"code": "switch_1", "value": False}], last) == []  # ausschalten zählt nicht
+    assert _poll([{"code": "switch_1", "value": True}], last) == ["light"]
+
+
+def test_tuya_poll_pir_state_and_button_not_repeated():
+    last = {}
+    _poll([{"code": "pir", "value": "none"}, {"code": "switch1_value", "value": "single_click"}], last)
+    assert _poll([{"code": "pir", "value": "pir"}], last) == ["motion"]
+    assert _poll([{"code": "pir", "value": "pir"}], last) == []
+    assert _poll([{"code": "switch1_value", "value": "single_click"}], last) == []
+    assert _poll([{"code": "switch1_value", "value": "double_click"}], last) == ["button"]
+
+
+def test_tuya_values_are_tracked_per_device():
+    last = {}
+    _poll([{"code": "doorcontact_state", "value": False}], last, key="a")
+    assert _poll([{"code": "doorcontact_state", "value": True}], last, key="b") == []  # Basis für b
+    assert _poll([{"code": "doorcontact_state", "value": True}], last, key="a") == ["door"]
+
+
+def test_tuya_realtime_always_counts_and_poll_does_not_repeat_it():
+    last = {}
+    _poll([{"code": "doorcontact_state", "value": False}], last)
+    rt = normalize_tuya(
+        [{"code": "doorcontact_state", "value": True}], on_threshold_w=10, plug_state={}, key="d", last_values=last
+    )
+    assert [e.kind for e in rt] == ["door"]
+    assert _poll([{"code": "doorcontact_state", "value": True}], last) == []  # schon per Echtzeit gezählt
+
+
+def test_tuya_smoke_alarm_keeps_reporting_on_every_poll():
+    last = {}
+    for _ in range(3):
+        assert _poll([{"code": "smoke_sensor_state", "value": "alarm"}], last) == ["smoke"]

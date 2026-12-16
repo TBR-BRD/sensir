@@ -40,6 +40,13 @@
 
 ### Korrekturen
 
+- Tuya: Zustandswerte zählen bei der Abfrage nur noch, wenn sie sich seit dem
+  letzten Poll geändert haben. Bisher wurde ein offener Tür-/Fensterkontakt,
+  ein eingeschaltetes Licht, eine eingeschaltete Tuya-Steckdose (`switch_1`
+  zählt als Licht), ein PIR-Zustand oder der letzte Tastendruck bei jeder
+  Abfrage erneut als Aktivität gezählt. Echtzeit-Meldungen (Pulsar) zählen
+  weiter immer und verhindern, dass der nächste Poll sie doppelt zählt. Rauch-
+  und Gasalarme melden bewusst weiter bei jeder Abfrage.
 - Shelly: Keine Phantom-Ereignisse mehr aus einem eingefrorenen Cloud-Status.
   Meldet die Shelly-Cloud ein Gerät offline, wertet SensIR dessen letzten
   Status nicht mehr aus, und ein unveränderter Status (`_updated`) zählt nur
